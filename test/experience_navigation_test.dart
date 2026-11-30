@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:myportofolio_mobile/screens/experience_form.dart';
+import 'package:myportofolio_mobile/screens/experience_list.dart';
 import 'package:myportofolio_mobile/screens/menu.dart';
 import 'package:myportofolio_mobile/screens/project_form.dart';
 
@@ -58,15 +59,18 @@ void main() {
     expect(experiencePages, findsNothing);
   });
 
-  testWidgets('kartu tanpa halaman tujuan hanya menampilkan SnackBar', (tester) async {
+  testWidgets('kartu Lihat Experience membuka daftar Experience setelah SnackBar', (tester) async {
     await pumpApp(tester);
     await tapAction(tester, 'Lihat Experience');
 
-    expect(find.byType(MyHomePage), findsOneWidget);
-    expect(canGoBack(tester), isFalse);
+    expect(find.byType(ExperienceListScreen), findsOneWidget);
+    expect(find.text('Kamu telah menekan tombol Lihat Experience!'), findsOneWidget);
+    expect(canGoBack(tester), isTrue);
   });
 
-  testWidgets('drawer berisi Home, Add Project, Projects, lalu Add Experience', (tester) async {
+  testWidgets('drawer berisi Home, Add Project, Projects, Add Experience, Experiences', (
+    tester,
+  ) async {
     await pumpApp(tester);
     await openDrawer(tester);
 
@@ -74,7 +78,17 @@ void main() {
         .widgetList<ListTile>(find.byType(ListTile))
         .map((tile) => (tile.title! as Text).data)
         .toList();
-    expect(titles, ['Home', 'Add Project', 'Projects', 'Add Experience']);
+    expect(titles, ['Home', 'Add Project', 'Projects', 'Add Experience', 'Experiences']);
+  });
+
+  testWidgets('Experiences di drawer membuka daftar Experience', (tester) async {
+    await pumpApp(tester);
+    await openDrawer(tester);
+    await tapDrawerItem(tester, 'Experiences');
+
+    expect(find.byType(ExperienceListScreen), findsOneWidget);
+    expect(find.text('Belum ada experience.'), findsOneWidget);
+    expect(homePages, findsNothing);
   });
 
   testWidgets('Add Experience dari halaman utama membuka form Experience', (tester) async {

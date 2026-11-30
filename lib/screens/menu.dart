@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:myportofolio_mobile/models/item_homepage.dart';
 import 'package:myportofolio_mobile/screens/experience_form.dart';
+import 'package:myportofolio_mobile/screens/experience_list.dart';
 import 'package:myportofolio_mobile/screens/project_form.dart';
 import 'package:myportofolio_mobile/screens/project_list.dart';
 import 'package:myportofolio_mobile/services/auth_state.dart';
@@ -43,6 +44,7 @@ class MyHomePage extends StatelessWidget {
       Icons.work,
       Colors.blue.shade800,
       description: 'Lihat daftar pengalaman magang, riset, volunteer, dan kerja',
+      pageBuilder: (_) => const ExperienceListScreen(),
     ),
     ItemHomepage(
       'Tambah Experience',

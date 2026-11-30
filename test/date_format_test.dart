@@ -16,4 +16,15 @@ void main() {
   test('dateOnly membuang jam, menit, dan detik', () {
     expect(dateOnly(DateTime(2026, 8, 5, 23, 59, 59)), DateTime(2026, 8, 5));
   });
+
+  test('formatExperiencePeriod menulis Masih berlangsung bila belum selesai', () {
+    expect(
+      formatExperiencePeriod(DateTime(2026, 8, 25), null),
+      '25 Agustus 2026 – Masih berlangsung',
+    );
+    expect(
+      formatExperiencePeriod(DateTime(2025, 1, 1), DateTime(2025, 12, 31)),
+      '1 Januari 2025 – 31 Desember 2025',
+    );
+  });
 }

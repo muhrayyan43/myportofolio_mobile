@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:myportofolio_mobile/screens/experience_form.dart';
+import 'package:myportofolio_mobile/screens/experience_list.dart';
 import 'package:myportofolio_mobile/screens/menu.dart';
 import 'package:myportofolio_mobile/screens/project_form.dart';
 import 'package:myportofolio_mobile/screens/project_list.dart';
@@ -123,6 +124,12 @@ class LeftDrawer extends StatelessWidget {
             title: const Text('Add Experience'),
             onTap: () =>
                 _openProtected<ExperienceFormPage>(context, (_) => const ExperienceFormPage()),
+          ),
+          ListTile(
+            leading: const Icon(Icons.view_list_outlined),
+            title: const Text('Experiences'),
+            onTap: () =>
+                _openPage<ExperienceListScreen>(context, (_) => const ExperienceListScreen()),
           ),
           const Divider(),
           Padding(

@@ -28,10 +28,15 @@ const linkField = 4;
 const testToken = 'test-token';
 
 ApiClient fakeApiClient([MockClientHandler? handler]) {
-  return ApiClient(
-    baseUrl: 'http://api.test',
-    client: MockClient(handler ?? (_) async => http.Response('[]', 200)),
-  );
+  return ApiClient(baseUrl: 'http://api.test', client: MockClient(handler ?? emptyApiResponse));
+}
+
+/// Respons kosong yang bentuknya sesuai endpoint: Experience berpaginasi, sisanya list biasa.
+Future<http.Response> emptyApiResponse(http.Request request) async {
+  if (request.url.path == '/api/v1/experiences/') {
+    return http.Response('{"count": 0, "next": null, "previous": null, "results": []}', 200);
+  }
+  return http.Response('[]', 200);
 }
 
 Widget withProviders(Widget child, {ApiClient? apiClient, String? token = testToken}) {
