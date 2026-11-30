@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 import 'package:myportofolio_mobile/config.dart';
+import 'package:myportofolio_mobile/models/experience.dart';
+import 'package:myportofolio_mobile/models/experience_page.dart';
 import 'package:myportofolio_mobile/models/project.dart';
 
 /// Dilempar ketika API membalas dengan status di luar 2xx.
@@ -11,6 +13,30 @@ class ApiException implements Exception {
   final int statusCode;
   final String message;
   bool get isUnauthorized => statusCode == 401;
+
+  /// Pesan pertama dari body error DRF: `{"detail": "..."}` atau `{"field": ["..."]}`.
+  /// `null` kalau body bukan JSON, misalnya halaman debug HTML saat error 500.
+  String? get serverMessage {
+    try {
+      final decoded = jsonDecode(message);
+      if (decoded is Map<String, dynamic>) {
+        for (final value in decoded.values) {
+          if (value is String) {
+            return value;
+          }
+          if (value is List && value.isNotEmpty) {
+            final first = value.first;
+            if (first is String) {
+              return first;
+            }
+          }
+        }
+      }
+    } on FormatException {
+      return null;
+    }
+    return null;
+  }
 
   @override
   String toString() => 'ApiException($statusCode): $message';
@@ -23,7 +49,10 @@ class ApiClient {
   final http.Client _client;
   final String baseUrl;
 
-  Uri _uri(String path) => Uri.parse('$baseUrl$path');
+  Uri _uri(String path, [Map<String, String> query = const {}]) {
+    final uri = Uri.parse('$baseUrl$path');
+    return query.isEmpty ? uri : uri.replace(queryParameters: query);
+  }
 
   /// Header bersama. Kuncinya string biasa, bukan `HttpHeaders` dari
   /// `dart:io`, supaya aplikasi tetap bisa di-build untuk Flutter Web.
@@ -50,6 +79,29 @@ class ApiClient {
     );
     _ensureSuccess(response);
     return Project.fromJson(_decode(response) as Map<String, dynamic>);
+  }
+
+  /// GET /api/v1/experiences/ (publik, berpaginasi). Halaman berikutnya diminta lewat [page],
+  /// bukan URL `next`, karena di balik proxy PWS DRF bisa menulis `next` sebagai http://.
+  Future<ExperiencePage> getExperiences({String? title, int page = 1}) async {
+    final query = <String, String>{
+      if (title != null && title.trim().isNotEmpty) 'title': title.trim(),
+      if (page > 1) 'page': '$page',
+    };
+    final response = await _client.get(_uri('/api/v1/experiences/', query), headers: _headers());
+    _ensureSuccess(response);
+    return ExperiencePage.fromJson(_decode(response) as Map<String, dynamic>);
+  }
+
+  /// POST /api/v1/experiences/. Backend hanya mengizinkan owner (superuser).
+  Future<Experience> createExperience(Experience experience, {required String token}) async {
+    final response = await _client.post(
+      _uri('/api/v1/experiences/'),
+      headers: _headers(token: token, hasBody: true),
+      body: jsonEncode(experience.toJson()),
+    );
+    _ensureSuccess(response);
+    return Experience.fromJson(_decode(response) as Map<String, dynamic>);
   }
 
   /// POST /api/v1/auth/token/. Mengembalikan token untuk header Authorization.
