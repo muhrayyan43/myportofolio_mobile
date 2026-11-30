@@ -224,3 +224,45 @@ APK release yang bisa diunduh sebagai artefak `app-release-apk` di tab Actions.
 - Kartu Tambah Experience membuka form dengan `Navigator.push()`, dan drawer punya opsi Add Experience setelah Home dan Add Project. Halaman tujuan disimpan di `ItemHomepage.pageBuilder`, jadi tidak ada `if` per tombol.
 - Warna AppBar diatur sekali lewat `AppBarTheme` di `main.dart`.
 - Fitur tambahan: checkbox "Masih berlangsung", pratinjau thumbnail, penghitung karakter judul, dan dialog "Batal / Buang" saat meninggalkan form yang sudah diisi.
+
+### Tugas 9
+
+Selain Project, bagian yang saya sambungkan ke Django adalah **Experience**
+(`/api/v1/experiences/`, form dari Tugas 8).
+
+1. Model `Experience` pakai `@JsonSerializable(fieldRename: FieldRename.snake)`, jadi
+   `startedAt` otomatis jadi `started_at`. Kalau pakai `Map` mentah, typo kayak
+   `json['startedAt']` baru ketahuan pas runtime, sedangkan di model langsung error compile dan
+   tipenya jelas (`DateTime`, bukan `dynamic`). Field dari server (`id`, `category_display`,
+   `star_count`, dan lain-lain) dikasih `@JsonKey(includeToJson: false)` biar tidak ikut
+   terkirim waktu POST. Tanggal pakai `DateOnlyConverter`, karena DRF nolak (400) kalau dikirim
+   ISO datetime penuh, padahal yang diminta `YYYY-MM-DD`.
+
+2. `build()` bisa jalan berkali-kali (setState, buka drawer, rotasi). Kalau request ditaruh di
+   situ, tiap rebuild nembak API lagi dan spinner kedip-kedip. Makanya di `ExperienceListScreen`
+   future dibuat sekali di `initState()`, lalu cuma diganti lewat Coba lagi, tarik untuk refresh,
+   atau Muat lebih banyak. `ApiClient` sengaja melempar `ApiException` dan bukan balikin `null`,
+   biar `FutureBuilder` masuk ke error dan nampilin tombol "Coba lagi", bukan "Belum ada
+   experience." yang palsu. Form juga jadi bisa bedain 401 (hapus sesi, login lagi), 403, 400,
+   dan error jaringan.
+
+3. Session pakai cookie dan CSRF, cocok buat halaman web Django yang dibuka di browser. Flutter
+   tidak ngurus cookie atau CSRF, jadi lebih gampang kirim header `Authorization: Token <key>`
+   yang didapat dari `/api/v1/auth/token/`. Keduanya aktif karena web dan aplikasi pakai API
+   yang sama. Token ditaruh pertama biar request tanpa login dapat 401, bukan 403. Jadi aplikasi
+   bisa bedain "sesi habis" (minta login lagi) dari "tidak punya izin" (misalnya akun biasa yang
+   mau nambah Experience).
+
+4. Job `build` (very_good_workflows) menjalankan build_runner, cek format, `flutter analyze`,
+   dan test dengan urutan acak. Job `build_apk` baru jalan kalau `build` hijau, lalu nge-upload
+   APK release sebagai artefak `app-release-apk`. `*.g.dart` di-`.gitignore` karena itu hasil
+   generate dari model, gampang basi, dan bisa dibuat ulang sendiri oleh CI. Pengalaman nyatanya,
+   CI sempat merah gara-gara `experience.g.dart` hasil CI tidak ngikutin `page_width: 100`, jadi
+   sekarang file itu diformat dulu di langkah `setup`. Flag `--delete-conflicting-outputs` juga
+   sudah tidak dipakai karena dihapus di build_runner 2.17.
+
+**Ringkasan implementasi:**
+- `getExperiences()` (GET publik berpaginasi) dan `createExperience()` (POST dengan token) di `ApiClient`.
+- Daftar Experience (loading, error, kosong, refresh, muat lebih banyak) dan detail yang nampilin semua field, dibuka dari kartu "Lihat Experience" dan drawer.
+- Form Experience minta login dulu, lalu mengirim POST. 401 menghapus sesi, error lain muncul di SnackBar, dan kalau berhasil daftarnya langsung refresh.
+- Fitur tambahan: unit test MockClient untuk `ApiClient` (`test/api_client_test.dart`).
