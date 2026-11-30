@@ -3,9 +3,11 @@ import 'package:myportofolio_mobile/models/experience.dart';
 import 'package:myportofolio_mobile/models/experience_category.dart';
 import 'package:myportofolio_mobile/models/experience_page.dart';
 import 'package:myportofolio_mobile/screens/experience_detail.dart';
+import 'package:myportofolio_mobile/screens/experience_form.dart';
 import 'package:myportofolio_mobile/screens/menu.dart';
 import 'package:myportofolio_mobile/services/api_client.dart';
 import 'package:myportofolio_mobile/utils/date_format.dart';
+import 'package:myportofolio_mobile/widgets/auth_guard.dart';
 import 'package:myportofolio_mobile/widgets/left_drawer.dart';
 import 'package:myportofolio_mobile/widgets/status_message.dart';
 import 'package:provider/provider.dart';
@@ -43,6 +45,18 @@ class _ExperienceListScreenState extends State<ExperienceListScreen> {
       _pageFuture = future;
     });
     await future.catchError((_) => const ExperiencePage(count: 0, results: []));
+  }
+
+  /// Form dibuka dari sini dengan `popWhenSaved`, jadi hasil `true` berarti ada entri baru.
+  Future<void> _openForm() async {
+    if (!await ensureLoggedIn(context)) return;
+    if (!mounted) return;
+    final saved = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => const ExperienceFormPage(popWhenSaved: true)),
+    );
+    if (!mounted || !(saved ?? false)) return;
+    await _refresh();
   }
 
   Future<void> _loadMore(ExperiencePage loaded) async {
@@ -84,6 +98,11 @@ class _ExperienceListScreenState extends State<ExperienceListScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Experience')),
       drawer: const LeftDrawer(),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _openForm,
+        icon: const Icon(Icons.add),
+        label: const Text('Tambah'),
+      ),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(

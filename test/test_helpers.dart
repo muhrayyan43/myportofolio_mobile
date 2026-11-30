@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -28,12 +30,18 @@ const linkField = 4;
 const testToken = 'test-token';
 
 ApiClient fakeApiClient([MockClientHandler? handler]) {
-  return ApiClient(baseUrl: 'http://api.test', client: MockClient(handler ?? emptyApiResponse));
+  return ApiClient(baseUrl: 'http://api.test', client: MockClient(handler ?? defaultApiResponse));
 }
 
-/// Respons kosong yang bentuknya sesuai endpoint: Experience berpaginasi, sisanya list biasa.
-Future<http.Response> emptyApiResponse(http.Request request) async {
+/// Respons bawaan yang bentuknya sesuai endpoint: daftar Experience berpaginasi, POST Experience
+/// dibalas 201 berisi data yang dikirim, dan endpoint lain dibalas list kosong.
+Future<http.Response> defaultApiResponse(http.Request request) async {
   if (request.url.path == '/api/v1/experiences/') {
+    if (request.method == 'POST') {
+      final sent = jsonDecode(request.body) as Map<String, dynamic>;
+      final saved = {...sent, 'id': 'baru', 'is_ongoing': sent['ended_at'] == null};
+      return http.Response.bytes(utf8.encode(jsonEncode(saved)), 201);
+    }
     return http.Response('{"count": 0, "next": null, "previous": null, "results": []}', 200);
   }
   return http.Response('[]', 200);

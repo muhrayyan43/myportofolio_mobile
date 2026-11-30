@@ -1,11 +1,17 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:myportofolio_mobile/models/experience.dart';
 import 'package:myportofolio_mobile/models/experience_category.dart';
+import 'package:myportofolio_mobile/screens/experience_list.dart';
 import 'package:myportofolio_mobile/screens/menu.dart';
+import 'package:myportofolio_mobile/services/api_client.dart';
+import 'package:myportofolio_mobile/services/auth_state.dart';
 import 'package:myportofolio_mobile/utils/date_format.dart';
 import 'package:myportofolio_mobile/utils/experience_validators.dart';
+import 'package:myportofolio_mobile/widgets/auth_guard.dart';
 import 'package:myportofolio_mobile/widgets/left_drawer.dart';
 import 'package:myportofolio_mobile/widgets/thumbnail_preview.dart';
+import 'package:provider/provider.dart';
 
 /// Ruang di bawah tombol Simpan agar tombol itu tetap bisa digulir ke atas
 /// SnackBar yang masih tampil setelah berpindah dari halaman utama.
@@ -14,9 +20,9 @@ const double _bottomClearance = 72;
 /// Halaman form untuk menambahkan Experience baru.
 ///
 /// Field dan aturan validasinya mengikuti model `Experience` dan
-/// `ExperienceForm` di situs Django. Data belum dikirim ke server: setelah
-/// semua isian lolos validasi, ringkasannya ditampilkan di [AlertDialog], lalu
-/// form dikosongkan saat dialog ditutup dengan tombol OK.
+/// `ExperienceForm` di situs Django. Isian yang lolos validasi dikirim lewat
+/// POST /api/v1/experiences/ dengan token login; setelah server menyimpannya,
+/// ringkasan tampil di [AlertDialog] dan form dikosongkan.
 ///
 /// Jika form sudah diisi, meninggalkan halaman lewat tombol kembali
 /// perangkat, tombol kembali di AppBar, atau drawer menampilkan dialog
@@ -24,11 +30,15 @@ const double _bottomClearance = 72;
 class ExperienceFormPage extends StatefulWidget {
   /// [today] hanya perlu diisi oleh test, agar batas pemilih tanggal tidak
   /// bergantung pada tanggal saat test dijalankan.
-  const ExperienceFormPage({super.key, this.today});
+  const ExperienceFormPage({super.key, this.today, this.popWhenSaved = false});
 
   /// Tanggal "hari ini" untuk batas akhir pemilih tanggal. Jika `null`,
   /// dipakai [DateTime.now].
   final DateTime? today;
+
+  /// `true` jika dibuka dari daftar Experience: setelah tersimpan, form ditutup
+  /// dengan hasil `true` agar daftar dimuat ulang.
+  final bool popWhenSaved;
 
   /// Tanggal paling awal yang bisa dipilih.
   static final DateTime firstSelectableDate = DateTime(2000);
@@ -67,6 +77,7 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
   DateTime? _startDate;
   DateTime? _endDate;
   bool _ongoing = true;
+  bool _isSubmitting = false;
 
   DateTime get _today => dateOnly(widget.today ?? DateTime.now());
 
@@ -229,11 +240,73 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
     };
   }
 
-  /// Menjalankan semua validator. Jika lolos, ringkasan isian ditampilkan.
-  void _submit() {
-    if (!_formKey.currentState!.validate()) return;
+  Experience _buildExperience() {
+    final thumbnail = _thumbnail.trim();
+    return Experience(
+      title: cleanText(_title),
+      description: cleanText(_description),
+      category: _category,
+      thumbnail: thumbnail.isEmpty ? null : thumbnail,
+      startedAt: _startDate!,
+      endedAt: _ongoing ? null : _endDate,
+    );
+  }
 
-    showDialog<void>(
+  /// Validasi, pastikan sudah login, lalu kirim POST dengan token dari [AuthState].
+  Future<void> _submit() async {
+    if (_isSubmitting || !_formKey.currentState!.validate()) return;
+    final api = context.read<ApiClient>();
+    final auth = context.read<AuthState>();
+    if (!await ensureLoggedIn(context)) return;
+    final token = auth.token;
+    if (!mounted || token == null) return;
+
+    setState(() {
+      _isSubmitting = true;
+    });
+    try {
+      await api.createExperience(_buildExperience(), token: token);
+      if (!mounted) return;
+      // Spinner dihentikan sebelum dialog, supaya pumpAndSettle di test tidak menunggu selamanya.
+      setState(() {
+        _isSubmitting = false;
+      });
+      await _showSaved();
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      if (error.isUnauthorized) {
+        auth.clearSession();
+        _showMessage('Sesi login berakhir. Silakan login lagi.');
+        await ensureLoggedIn(context);
+      } else if (error.statusCode == 403) {
+        _showMessage(error.serverMessage ?? 'Akun ini tidak punya izin menambah experience.');
+      } else if (error.statusCode == 400) {
+        _showMessage(error.serverMessage ?? 'Data experience ditolak server.');
+      } else {
+        _showMessage('Gagal menyimpan experience (status ${error.statusCode}).');
+      }
+    } on Exception {
+      if (!mounted) return;
+      _showMessage('Tidak dapat terhubung ke server.');
+    } finally {
+      if (mounted && _isSubmitting) {
+        setState(() {
+          _isSubmitting = false;
+        });
+      }
+    }
+  }
+
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  /// Ringkasan isian setelah server menyimpannya. "Lihat daftar" membuka daftar yang dimuat ulang;
+  /// form yang dibuka dari daftar selalu kembali ke sana dengan hasil `true`.
+  Future<void> _showSaved() async {
+    final openList = await showDialog<bool>(
       context: context,
       builder: (context) {
         return AlertDialog(
@@ -252,17 +325,25 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
             ),
           ),
           actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('OK')),
             TextButton(
-              onPressed: () {
-                Navigator.pop(context);
-                _resetForm();
-              },
-              child: const Text('OK'),
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Lihat daftar'),
             ),
           ],
         );
       },
     );
+    if (!mounted) return;
+    _resetForm();
+    final navigator = Navigator.of(context);
+    if (widget.popWhenSaved) {
+      navigator.pop(true);
+    } else if (openList ?? false) {
+      navigator.pushReplacement(
+        MaterialPageRoute<void>(builder: (_) => const ExperienceListScreen()),
+      );
+    }
   }
 
   /// Dekorasi field yang sama dengan form proyek.
@@ -453,7 +534,16 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
                       ),
                       Padding(
                         padding: const EdgeInsets.fromLTRB(8, 16, 8, 8),
-                        child: FilledButton(onPressed: _submit, child: const Text('Simpan')),
+                        child: FilledButton(
+                          onPressed: _isSubmitting ? null : _submit,
+                          child: _isSubmitting
+                              ? const SizedBox(
+                                  height: 20,
+                                  width: 20,
+                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                )
+                              : const Text('Simpan'),
+                        ),
                       ),
                     ],
                   ),

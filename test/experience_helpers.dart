@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:myportofolio_mobile/main.dart';
 import 'package:myportofolio_mobile/screens/experience_form.dart';
 import 'package:myportofolio_mobile/screens/menu.dart';
+import 'package:myportofolio_mobile/services/api_client.dart';
 
 import 'test_helpers.dart';
 
@@ -37,8 +38,13 @@ void useScreenSize(WidgetTester tester, Size size) {
 }
 
 /// Membuka form Experience sebagai halaman pertama dengan [fakeToday] dan
-/// tema aplikasi.
-Future<void> pumpExperienceForm(WidgetTester tester, {Size? size}) async {
+/// tema aplikasi. Secara bawaan sudah login dan server menerima POST.
+Future<void> pumpExperienceForm(
+  WidgetTester tester, {
+  Size? size,
+  ApiClient? apiClient,
+  String? token = testToken,
+}) async {
   if (size != null) useScreenSize(tester, size);
   await tester.pumpWidget(
     withProviders(
@@ -46,6 +52,8 @@ Future<void> pumpExperienceForm(WidgetTester tester, {Size? size}) async {
         theme: buildAppTheme(),
         home: ExperienceFormPage(today: fakeToday),
       ),
+      apiClient: apiClient,
+      token: token,
     ),
   );
 }
